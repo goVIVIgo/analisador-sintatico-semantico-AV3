@@ -1,0 +1,14 @@
+hp vida = 100;
+mp mana = 25.5;
+buff escudo = true;
+
+turn (vida > 0 && escudo) battle
+    hp dano = 15;
+    cast (mana >= 10.0) battle
+        mana = mana - 10;
+        dano = dano + 5;
+    end counter battle
+        escudo = false;
+    end
+    vida = vida - dano;
+end

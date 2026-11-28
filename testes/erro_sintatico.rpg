@@ -1,0 +1,4 @@
+hp vida = 100
+cast (vida > 50) battle
+    vida = vida - ;
+end

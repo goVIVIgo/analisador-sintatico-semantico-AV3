@@ -1,0 +1,324 @@
+import java_cup.runtime.*;
+import java.util.ArrayList;
+import java.util.List;
+
+parser code {:
+    public TabelaSimbolos tabela = new TabelaSimbolos();
+    public List<String> errosSintaticos = new ArrayList<>();
+    public List<String> errosSemanticos = new ArrayList<>();
+
+    public void reportarErroSemantico(String msg, int linha, int coluna) {
+        errosSemanticos.add("Erro Semantico [linha " + linha + ", coluna " + coluna + "]: " + msg);
+    }
+
+    @Override
+    public void syntax_error(Symbol cur_token) {
+        String valor = (cur_token != null && cur_token.value != null)
+                ? " ('" + cur_token.value + "')"
+                : "";
+        int linha = (cur_token != null) ? cur_token.left : -1;
+        int coluna = (cur_token != null) ? cur_token.right : -1;
+        errosSintaticos.add("Erro Sintatico [linha " + linha + ", coluna " + coluna
+                + "]: token inesperado" + valor);
+    }
+
+    @Override
+    public void unrecovered_syntax_error(Symbol cur_token) {
+        int linha = (cur_token != null) ? cur_token.left : -1;
+        int coluna = (cur_token != null) ? cur_token.right : -1;
+        errosSintaticos.add("Erro Sintatico Fatal [linha " + linha + ", coluna " + coluna
+                + "]: nao foi possivel recuperar a analise a partir deste ponto.");
+    }
+
+    public boolean tipoCompativel(String destino, String origem) {
+        if ("erro".equals(destino) || "erro".equals(origem)) return true;
+        if (destino.equals(origem)) return true;
+        return "mp".equals(destino) && "hp".equals(origem);
+    }
+
+    public String verificarAritmetica(String op, String t1, String t2, int l, int c) {
+        if ("erro".equals(t1) || "erro".equals(t2)) return "erro";
+        boolean n1 = "hp".equals(t1) || "mp".equals(t1);
+        boolean n2 = "hp".equals(t2) || "mp".equals(t2);
+        if (!n1 || !n2) {
+            reportarErroSemantico("Operador '" + op + "' exige operandos numericos hp/mp (obtido: "
+                    + t1 + " e " + t2 + ").", l, c);
+            return "erro";
+        }
+        return ("mp".equals(t1) || "mp".equals(t2)) ? "mp" : "hp";
+    }
+
+    public String verificarRelacional(String op, String t1, String t2, int l, int c) {
+        if ("erro".equals(t1) || "erro".equals(t2)) return "erro";
+        boolean n1 = "hp".equals(t1) || "mp".equals(t1);
+        boolean n2 = "hp".equals(t2) || "mp".equals(t2);
+        if (!n1 || !n2) {
+            reportarErroSemantico("Operador '" + op + "' exige operandos numericos hp/mp (obtido: "
+                    + t1 + " e " + t2 + ").", l, c);
+            return "erro";
+        }
+        return "buff";
+    }
+
+    public String verificarIgualdade(String op, String t1, String t2, int l, int c) {
+        if ("erro".equals(t1) || "erro".equals(t2)) return "erro";
+        boolean ambosNumericos = ("hp".equals(t1) || "mp".equals(t1)) && ("hp".equals(t2) || "mp".equals(t2));
+        if (!t1.equals(t2) && !ambosNumericos) {
+            reportarErroSemantico("Comparacao '" + op + "' entre tipos incompativeis ("
+                    + t1 + " e " + t2 + ").", l, c);
+            return "erro";
+        }
+        return "buff";
+    }
+
+    public String verificarLogica(String op, String t1, String t2, int l, int c) {
+        if ("erro".equals(t1) || "erro".equals(t2)) return "erro";
+        if (!"buff".equals(t1) || !"buff".equals(t2)) {
+            reportarErroSemantico("Operador logico '" + op + "' exige operandos buff (obtido: "
+                    + t1 + " e " + t2 + ").", l, c);
+            return "erro";
+        }
+        return "buff";
+    }
+:};
+
+/* Terminais */
+terminal HP, MP, BUFF, CAST, COUNTER, TURN, BATTLE, END;
+terminal PLUS, MINUS, TIMES, DIV, ASSIGN, EQ, NEQ, LT, GT, LE, GE, AND, OR;
+terminal LPAREN, RPAREN, SEMI;
+terminal String ID;
+terminal Integer INT_LIT;
+terminal Double FLOAT_LIT;
+terminal Boolean BOOL_LIT;
+
+/* Nao-terminais */
+non terminal NoAST programa, lista_comandos, comando, declaracao, atribuicao, condicional, repeticao, bloco, expr;
+non terminal String tipo;
+
+/* Precedencia (da menor para a maior) */
+precedence left OR;
+precedence left AND;
+precedence left EQ, NEQ;
+precedence left LT, GT, LE, GE;
+precedence left PLUS, MINUS;
+precedence left TIMES, DIV;
+
+start with programa;
+
+programa ::= lista_comandos:lc
+             {:
+                NoAST raiz = new NoAST("Programa (RPGLang)");
+                raiz.adicionarFilho(lc);
+                RESULT = raiz;
+             :}
+           ;
+
+lista_comandos ::= lista_comandos:lc comando:c
+                   {:
+                      lc.adicionarFilho(c);
+                      RESULT = lc;
+                   :}
+                 | /* vazio */
+                   {: RESULT = new NoAST("ListaComandos"); :}
+                 ;
+
+comando ::= declaracao:d  {: RESULT = d; :}
+          | atribuicao:a  {: RESULT = a; :}
+          | condicional:c {: RESULT = c; :}
+          | repeticao:r   {: RESULT = r; :}
+          | bloco:b       {: RESULT = b; :}
+          | error SEMI    {: RESULT = new NoAST("ComandoComErro"); :}
+          ;
+
+tipo ::= HP   {: RESULT = "hp"; :}
+       | MP   {: RESULT = "mp"; :}
+       | BUFF {: RESULT = "buff"; :}
+       ;
+
+declaracao ::= tipo:t ID:id SEMI
+               {:
+                  if (!parser.tabela.declarar(id, t, idleft, idright)) {
+                      parser.reportarErroSemantico("Variavel '" + id + "' ja declarada neste escopo.", idleft, idright);
+                  }
+                  RESULT = new NoAST("Declaracao (" + t + " " + id + ")");
+               :}
+             | tipo:t ID:id ASSIGN expr:e SEMI
+               {:
+                  if (!parser.tabela.declarar(id, t, idleft, idright)) {
+                      parser.reportarErroSemantico("Variavel '" + id + "' ja declarada neste escopo.", idleft, idright);
+                  }
+                  if (!parser.tipoCompativel(t, e.tipo)) {
+                      parser.reportarErroSemantico("Tipo incompativel na inicializacao de '" + id
+                              + "' (esperado: " + t + ", obtido: " + e.tipo + ").", idleft, idright);
+                  }
+                  NoAST no = new NoAST("DeclaracaoComInit (" + t + " " + id + ")");
+                  no.adicionarFilho(e);
+                  RESULT = no;
+               :}
+             ;
+
+atribuicao ::= ID:id ASSIGN expr:e SEMI
+               {:
+                  TabelaSimbolos.Simbolo s = parser.tabela.buscar(id);
+                  if (s == null) {
+                      parser.reportarErroSemantico("Variavel '" + id + "' nao declarada.", idleft, idright);
+                  } else if (!parser.tipoCompativel(s.tipo, e.tipo)) {
+                      parser.reportarErroSemantico("Atribuicao incompativel para '" + id
+                              + "' (esperado: " + s.tipo + ", obtido: " + e.tipo + ").", idleft, idright);
+                  }
+                  NoAST no = new NoAST("Atribuicao (" + id + " =)");
+                  no.adicionarFilho(e);
+                  RESULT = no;
+               :}
+             ;
+
+condicional ::= CAST LPAREN expr:e RPAREN bloco:b
+                {:
+                   if (!"buff".equals(e.tipo) && !"erro".equals(e.tipo)) {
+                       parser.reportarErroSemantico("Condicao do 'cast' deve ser do tipo buff (obtido: "
+                               + e.tipo + ").", eleft, eright);
+                   }
+                   NoAST no = new NoAST("Cast (if)");
+                   no.adicionarFilho(e);
+                   no.adicionarFilho(b);
+                   RESULT = no;
+                :}
+              | CAST LPAREN expr:e RPAREN bloco:b1 COUNTER bloco:b2
+                {:
+                   if (!"buff".equals(e.tipo) && !"erro".equals(e.tipo)) {
+                       parser.reportarErroSemantico("Condicao do 'cast' deve ser do tipo buff (obtido: "
+                               + e.tipo + ").", eleft, eright);
+                   }
+                   NoAST no = new NoAST("Cast-Counter (if-else)");
+                   no.adicionarFilho(e);
+                   no.adicionarFilho(b1);
+                   no.adicionarFilho(b2);
+                   RESULT = no;
+                :}
+              ;
+
+repeticao ::= TURN LPAREN expr:e RPAREN bloco:b
+              {:
+                 if (!"buff".equals(e.tipo) && !"erro".equals(e.tipo)) {
+                     parser.reportarErroSemantico("Condicao do 'turn' deve ser do tipo buff (obtido: "
+                             + e.tipo + ").", eleft, eright);
+                 }
+                 NoAST no = new NoAST("Turn (while)");
+                 no.adicionarFilho(e);
+                 no.adicionarFilho(b);
+                 RESULT = no;
+              :}
+            ;
+
+bloco ::= BATTLE {: parser.tabela.entrarEscopo(); :} lista_comandos:lc END
+          {:
+             parser.tabela.sairEscopo();
+             NoAST no = new NoAST("Bloco (battle...end)");
+             no.adicionarFilho(lc);
+             RESULT = no;
+          :}
+        ;
+
+expr ::= expr:e1 PLUS expr:e2
+         {:
+            String t = parser.verificarAritmetica("+", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("Soma (+)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 MINUS expr:e2
+         {:
+            String t = parser.verificarAritmetica("-", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("Subtracao (-)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 TIMES expr:e2
+         {:
+            String t = parser.verificarAritmetica("*", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("Multiplicacao (*)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 DIV expr:e2
+         {:
+            String t = parser.verificarAritmetica("/", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("Divisao (/)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 LT expr:e2
+         {:
+            String t = parser.verificarRelacional("<", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("Menor (<)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 GT expr:e2
+         {:
+            String t = parser.verificarRelacional(">", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("Maior (>)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 LE expr:e2
+         {:
+            String t = parser.verificarRelacional("<=", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("MenorIgual (<=)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 GE expr:e2
+         {:
+            String t = parser.verificarRelacional(">=", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("MaiorIgual (>=)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 EQ expr:e2
+         {:
+            String t = parser.verificarIgualdade("==", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("Igual (==)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 NEQ expr:e2
+         {:
+            String t = parser.verificarIgualdade("!=", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("Diferente (!=)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 AND expr:e2
+         {:
+            String t = parser.verificarLogica("&&", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("AND (&&)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | expr:e1 OR expr:e2
+         {:
+            String t = parser.verificarLogica("||", e1.tipo, e2.tipo, e1left, e1right);
+            NoAST no = new NoAST("OR (||)", t);
+            no.adicionarFilho(e1); no.adicionarFilho(e2);
+            RESULT = no;
+         :}
+       | LPAREN expr:e RPAREN
+         {: RESULT = e; :}
+       | INT_LIT:n
+         {: RESULT = new NoAST("Int(" + n + ")", "hp"); :}
+       | FLOAT_LIT:f
+         {: RESULT = new NoAST("Float(" + f + ")", "mp"); :}
+       | BOOL_LIT:b
+         {: RESULT = new NoAST("Bool(" + b + ")", "buff"); :}
+       | ID:id
+         {:
+            TabelaSimbolos.Simbolo s = parser.tabela.buscar(id);
+            if (s == null) {
+                parser.reportarErroSemantico("Variavel '" + id + "' nao declarada.", idleft, idright);
+                RESULT = new NoAST("ID(" + id + ")", "erro");
+            } else {
+                RESULT = new NoAST("ID(" + id + ")", s.tipo);
+            }
+         :}
+       ;

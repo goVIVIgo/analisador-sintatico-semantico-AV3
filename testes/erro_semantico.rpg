@@ -1,0 +1,11 @@
+hp vida = 100;
+hp vida = 50;             // Erro: redeclaracao no mesmo escopo
+buff escudo = 10 + 5;     // Erro: tipo incompativel (esperado buff, obtido hp)
+dano = vida - 10;         // Erro: variavel 'dano' nao declarada
+hp bug = vida + escudo;   // Erro: soma entre hp e buff
+
+cast (vida + 5) battle    // Erro: condicao do cast nao e buff
+    hp bonus = 20;
+end
+
+bonus = 30;               // Erro: 'bonus' fora de escopo
