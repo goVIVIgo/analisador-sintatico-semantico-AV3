@@ -27,14 +27,14 @@ O compilador processa códigos-fonte escritos em RPGLang, constrói a **Árvore 
 
 A Gramática Livre de Contexto da RPGLang é definida formalmente pela 4-upla $G = (V, T, P, S)$:
 
-* **Conjunto de Variáveis ($V$):**
-  $$V = \{\text{programa}, \text{lista\_comandos}, \text{comando}, \text{declaracao}, \text{tipo}, \text{atribuicao}, \text{condicional}, \text{repeticao}, \text{bloco}, \text{expr}\}$$
+* **Conjunto de Variáveis ($V$):**  
+  `V = { programa, lista_comandos, comando, declaracao, tipo, atribuicao, condicional, repeticao, bloco, expr }`
 
-* **Conjunto de Terminais ($T$):**
-  $$T = \{\text{hp}, \text{mp}, \text{buff}, \text{cast}, \text{counter}, \text{turn}, \text{battle}, \text{end}, \text{ID}, \text{INT\_LIT}, \text{FLOAT\_LIT}, \text{BOOL\_LIT}, +, -, *, /, =, ==, !=, <, >, <=, >=, \&\&, \vert{}\vert{}, (, ), ;\}$$
+* **Conjunto de Terminais ($T$):**  
+  `T = { hp, mp, buff, cast, counter, turn, battle, end, ID, INT_LIT, FLOAT_LIT, BOOL_LIT, +, -, *, /, =, ==, !=, <, >, <=, >=, &&, ||, (, ), ; }`
 
-* **Símbolo Inicial ($S$):**
-  $$S = \text{programa}$$
+* **Símbolo Inicial ($S$):**  
+  `S = programa`
 
 * **Conjunto de Produções ($P$):**
 
